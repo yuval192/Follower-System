@@ -10,7 +10,9 @@ body{margin:0;font-family:Rubik,Arial,sans-serif;background:#15171f;color:#eee}
 #panel{padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 label{display:flex;flex-direction:column;gap:4px;font-size:14px}
 input,button{font:inherit;padding:6px}
-#wrap{position:sticky;top:0;z-index:2;overflow:hidden;background:#4a4d57;width:min(100%,960px);margin:auto;aspect-ratio:16/9;direction:ltr}
+html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
+#wrap{flex:none;position:relative;overflow:hidden;background:#4a4d57;width:min(100%,80vh);margin:auto;margin-block:0;align-self:center;aspect-ratio:16/9;direction:ltr}
+#panel{flex:1;min-height:0;overflow:auto;align-content:start}
 #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
 .box{position:absolute;direction:rtl;color:#fff;text-shadow:0 2px 6px #000a}
 .card{display:flex;align-items:center;gap:24px;border:4px solid transparent;border-radius:28px;
@@ -25,8 +27,8 @@ input,button{font:inherit;padding:6px}
 #goal .av{width:110px;height:110px}
 #bar{height:18px;border-radius:9px;background:#fff3;overflow:hidden;margin-top:8px}
 #fill{height:100%;width:0;background:linear-gradient(270deg,var(--c1),var(--c2));transition:width 1s}
-.overlay{background:transparent}.overlay #panel{display:none}
-.overlay #wrap{position:static;width:1920px;margin:0;background:none}
+.overlay,.overlay body{background:transparent}.overlay #panel{display:none}
+.overlay #wrap{width:100vw;height:100vh;aspect-ratio:auto;background:none;margin:0}
 #err{position:absolute;left:10px;bottom:0;font-size:20px;color:#f88}
 </style>
 </head>
@@ -38,8 +40,8 @@ input,button{font:inherit;padding:6px}
 </div></div>
 <div id="panel"></div>
 <script>
-const SOURCE='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
-const BAKED=/*CFG*/null/*END*/;
+let BAKED=null;
+try{if(location.hash.startsWith('#live='))BAKED=JSON.parse(decodeURIComponent(location.hash.slice(6)))}catch(e){}
 const FIELDS=[
  ['url','כתובת ה-Web App (מסתיימת ב-exec)','text',''],
  ['key','הסיסמה מקובץ Code.gs','password',''],
@@ -54,11 +56,12 @@ const FIELDS=[
  ['as','גודל התראה %','range',100,40,200],['ax','התראה: מיקום אופקי','range',50,0,100],['ay','התראה: מיקום אנכי','range',10,0,100],
  ['gs','גודל מד %','range',100,40,200],['gx','מד: מיקום אופקי','range',2,0,100],['gy','מד: מיקום אנכי','range',96,0,100],
  ['dur','משך התראה (שניות)','number',6],
- ['sound','קובץ סאונד (ריק = צלצול מובנה)','file',''],['vol','עוצמה','range',70,0,100]
+ ['sound','שם קובץ סאונד שהעלית ל-GitHub (ריק = צלצול)','text',''],['vol','עוצמה','range',70,0,100]
 ];
 const $=id=>document.getElementById(id);
 const cfg=Object.fromEntries(FIELDS.map(f=>[f[0],f[3]]));
 try{Object.assign(cfg,BAKED||JSON.parse(localStorage.getItem('subcfg')))}catch(e){}
+if(cfg.sound.startsWith('data:'))cfg.sound='';
 const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 let count=0,queue=[],busy=false;
 
@@ -131,36 +134,48 @@ async function poll(){
  }catch(e){$('err').textContent=e.message}
  setTimeout(poll,20000);
 }
+async function shrink(src){
+ const im=new Image();im.src=src;await im.decode();
+ const c=document.createElement('canvas'),m=Math.min(im.width,im.height);c.width=c.height=160;
+ c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,160,160);
+ return c.toDataURL('image/webp',.8);
+}
+function liveLink(){
+ if(!cfg.url||!cfg.key){alert('קודם מלא כתובת וסיסמה');return}
+ const diff=Object.fromEntries(Object.entries(cfg).filter(([k,v])=>String(v)!==String(FIELDS.find(f=>f[0]==k)?.[3])));
+ const link=location.href.split('#')[0]+'#live='+encodeURI(JSON.stringify(diff));
+ if(link.length>32000){alert('הקישור ארוך מדי ל-OBS, הסר תמונה אחת');return}
+ return link;
+}
 function build(){
  for(const [k,name,type,,min,max] of FIELDS){
   const l=document.createElement('label'),i=document.createElement('input');
   i.type=type;l.append(name,i);$('panel').append(l);
   if(type=='range'){i.min=min;i.max=max}
   if(type=='file'){
-   i.accept=k=='sound'?'audio/*':'image/*';
+   i.accept='image/*';
    const x=document.createElement('button');x.textContent='הסר קובץ';l.append(x);
    x.onclick=e=>{e.preventDefault();i.value='';set(k,'')};
-   i.onchange=()=>{const r=new FileReader();r.onload=()=>set(k,r.result);r.readAsDataURL(i.files[0])};
+   i.onchange=async()=>set(k,await shrink(URL.createObjectURL(i.files[0])));
   }else{i.value=cfg[k];i.oninput=()=>set(k,i.value)}
  }
  const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;$('panel').append(b)};
  btn('בדוק התראה',()=>{queue.push({name:'USER'});next()});
  btn('בדוק חיבור לערוץ',async()=>{try{count=(await jsonp()).count;$('err').textContent='';render();alert('מחובר! '+count+' עוקבים')}catch(e){alert(e.message)}});
- btn('הורד קובץ ל-OBS',()=>{
-  if(!cfg.url||!cfg.key)return alert('קודם מלא כתובת וסיסמה');
-  const json=JSON.stringify(cfg).replace(/</g,'\\u003c');
-  const html=SOURCE.replace(/\/\*CFG\*\/null\/\*END\*\//,()=>json);
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
-  a.download='obs-overlay.html';a.click();
- });
+ btn('העתק קישור לייב ל-OBS',()=>{const l=liveLink();if(l)navigator.clipboard.writeText(l).then(()=>alert('הועתק. הדבק ב-OBS במקור Browser'),()=>prompt('העתק:',l))});
+ btn('פתח מצב לייב',()=>{const l=liveLink();if(l)open(l)});
 }
 function set(k,v){
  cfg[k]=v;render();
  try{localStorage.setItem('subcfg',JSON.stringify(cfg))}catch(e){$('err').textContent='הקבצים גדולים מדי לשמירה בדפדפן'}
 }
-function fit(){$('stage').style.transform=BAKED?'none':'scale('+$('wrap').clientWidth/1920+')'}
-if(BAKED){document.body.className=document.documentElement.className='overlay';$('wrap').style.height='1080px';poll()}
-else{build();addEventListener('resize',fit)}
+function fit(){$('stage').style.transform='scale('+$('wrap').clientWidth/1920+')'}
+if(BAKED){document.documentElement.className='overlay';poll()}
+else{build();
+ (async()=>{for(const k of ['av1','av2'])if(cfg[k].length>15000)set(k,await shrink(cfg[k]));
+  if(cfg.url&&cfg.key)try{count=(await jsonp()).count;render()}catch(e){$('err').textContent=e.message}})();
+}
+addEventListener('resize',fit);
 fit();render();document.fonts.ready.then(render);
 </script>
 </body>
