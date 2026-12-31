@@ -19,8 +19,8 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
  background:linear-gradient(var(--bg),var(--bg)) padding-box,linear-gradient(90deg,var(--c1),var(--c2)) border-box}
 .av{border-radius:50%;object-fit:cover;background:linear-gradient(90deg,var(--c2),var(--c1));border:5px solid var(--c1);flex:none}
 #alert{opacity:0}
-#alert .card{direction:ltr;padding:14px 36px 14px 14px;min-width:620px;white-space:nowrap}
-#alert .av{width:150px;height:150px;margin-block:-30px;margin-left:-50px}
+#alert .card{direction:ltr;height:124px;box-sizing:border-box;border-radius:62px 28px 28px 62px;line-height:1.15;padding:0 36px 0 14px;min-width:620px;white-space:nowrap}
+#alert .av{position:relative;box-sizing:border-box;width:150px;height:150px;margin-block:-17px;margin-left:-31px}
 #alert .txt{flex:1;text-align:center;direction:rtl;font-size:48px;font-weight:800}
 #title{color:var(--tc)}
 #goal .card{padding:16px 24px;width:520px}
@@ -30,6 +30,16 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 .overlay,.overlay body{background:transparent}.overlay #panel{display:none}
 .overlay #wrap{width:100vw;height:100vh;aspect-ratio:auto;background:none;margin:0}
 #err{position:absolute;left:10px;bottom:0;font-size:20px;color:#f88}
+.landing body{overflow:auto;display:block;text-align:center;background:radial-gradient(circle at 10% 0,#35d6f566,transparent 45%),radial-gradient(circle at 90% 20%,#ff4d6d66,transparent 45%),#171233;background-attachment:fixed}
+.landing h1{font-size:clamp(34px,6vw,68px);font-weight:800;line-height:1.1;margin:40px 16px 12px}
+.landing p{font-size:18px;line-height:1.5;max-width:560px;margin:12px auto;padding:0 16px}
+.go{display:inline-block;margin:12px;padding:16px 36px;border-radius:99px;font-size:22px;font-weight:800;text-decoration:none;color:#171233;background:linear-gradient(90deg,#ff8fa3,#ffe9a8,#7ce7fb);box-shadow:0 8px 30px #35d6f555}
+.go:hover{filter:brightness(1.1)}.go:focus-visible{outline:4px solid #fff}
+.landing #wrap{width:min(92vw,860px);margin:20px auto;border-radius:24px;border:3px solid #fff3;background:linear-gradient(160deg,#3b2f73,#1d5064);box-shadow:0 20px 60px #0008}
+.landing #panel{display:block;overflow:visible;padding-bottom:40px}
+.landing ol{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;padding:16px;list-style-position:inside;font-size:18px}
+.landing li{width:220px;padding:22px 16px;border-radius:20px;background:#ffffff14;border-top:5px solid #35d6f5}
+.landing li:nth-child(2){border-color:#ffe9a8}.landing li:nth-child(3){border-color:#ff4d6d}
 </style>
 </head>
 <body>
@@ -40,11 +50,9 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 </div></div>
 <div id="panel"></div>
 <script>
-let BAKED=null;
-try{if(location.hash.startsWith('#live='))BAKED=JSON.parse(decodeURIComponent(location.hash.slice(6)))}catch(e){}
+const BAKED=new URLSearchParams(location.search).get('o');
+let me=null,timer;
 const FIELDS=[
- ['url','כתובת ה-Web App (מסתיימת ב-exec)','text',''],
- ['key','הסיסמה מקובץ Code.gs','password',''],
  ['goal','יעד עוקבים','number',100000],
  ['gtitle','כותרת המד','text','✨ מטרת עוקבים · 2028'],
  ['title','כותרת ההתראה','text','✨ תודה על הסאב! ✨'],
@@ -56,12 +64,10 @@ const FIELDS=[
  ['as','גודל התראה %','range',100,40,200],['ax','התראה: מיקום אופקי','range',50,0,100],['ay','התראה: מיקום אנכי','range',10,0,100],
  ['gs','גודל מד %','range',100,40,200],['gx','מד: מיקום אופקי','range',2,0,100],['gy','מד: מיקום אנכי','range',96,0,100],
  ['dur','משך התראה (שניות)','number',6],
- ['sound','שם קובץ סאונד שהעלית ל-GitHub (ריק = צלצול)','text',''],['vol','עוצמה','range',70,0,100]
+ ['sound','קישור https לקובץ סאונד (ריק = צלצול)','text',''],['vol','עוצמה','range',70,0,100]
 ];
 const $=id=>document.getElementById(id);
 const cfg=Object.fromEntries(FIELDS.map(f=>[f[0],f[3]]));
-try{Object.assign(cfg,BAKED||JSON.parse(localStorage.getItem('subcfg')))}catch(e){}
-if(cfg.sound.startsWith('data:'))cfg.sound='';
 const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 let count=0,queue=[],busy=false;
 
@@ -82,6 +88,7 @@ function render(){
  place($('alert'),cfg.ax,cfg.ay,cfg.as);place($('goal'),cfg.gx,cfg.gy,cfg.gs);
 }
 function sound(){
+ if(!me&&!BAKED)return;
  const v=cfg.vol/100;
  if(cfg.sound){const a=new Audio(cfg.sound);a.volume=v;a.play().catch(()=>{});return}
  const ac=new AudioContext();
@@ -111,41 +118,23 @@ async function next(){
 }
 let last=null;
 try{const v=localStorage.getItem('ytseq');if(v!==null)last=+v}catch(e){}
-function jsonp(){
- return new Promise((ok,bad)=>{
-  const cb='cb'+Date.now(),s=document.createElement('script');
-  const done=()=>{delete window[cb];s.remove();clearTimeout(t)};
-  const t=setTimeout(()=>{done();bad(Error('אין תשובה מהשרת'))},20000);
-  window[cb]=d=>{done();d.error?bad(Error(d.error)):ok(d)};
-  s.onerror=()=>{done();bad(Error('החיבור נכשל, בדוק את הכתובת'))};
-  s.src=cfg.url+'?key='+encodeURIComponent(cfg.key)+'&callback='+cb;
-  document.body.append(s);
- });
+async function api(path,method='GET',body){
+ const r=await fetch(path,{method,body}),d=await r.json();
+ if(!r.ok||d.error)throw Error(d.error||'שגיאה');
+ return d;
 }
+const show=e=>{$('err').textContent=e.message};
 async function poll(){
  try{
-  const d=await jsonp();
-  count=d.count;
+  const d=await api('/api/feed?o='+encodeURIComponent(BAKED));
+  Object.assign(cfg,d.config);count=d.count;
   if(last===null||d.seq<last)last=d.seq;
   queue.push(...d.events.filter(e=>e.n>last));
   last=d.seq;
   try{localStorage.setItem('ytseq',last)}catch(e){}
   $('err').textContent='';render();next();
- }catch(e){$('err').textContent=e.message}
- setTimeout(poll,20000);
-}
-async function shrink(src){
- const im=new Image();im.src=src;await im.decode();
- const c=document.createElement('canvas'),m=Math.min(im.width,im.height);c.width=c.height=160;
- c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,160,160);
- return c.toDataURL('image/webp',.8);
-}
-function liveLink(){
- if(!cfg.url||!cfg.key){alert('קודם מלא כתובת וסיסמה');return}
- const diff=Object.fromEntries(Object.entries(cfg).filter(([k,v])=>String(v)!==String(FIELDS.find(f=>f[0]==k)?.[3])));
- const link=location.href.split('#')[0]+'#live='+encodeURI(JSON.stringify(diff));
- if(link.length>32000){alert('הקישור ארוך מדי ל-OBS, הסר תמונה אחת');return}
- return link;
+ }catch(e){show(e)}
+ setTimeout(poll,15000);
 }
 function build(){
  for(const [k,name,type,,min,max] of FIELDS){
@@ -160,20 +149,43 @@ function build(){
   }else{i.value=cfg[k];i.oninput=()=>set(k,i.value)}
  }
  const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;$('panel').append(b)};
- btn('בדוק התראה',()=>{queue.push({name:'USER'});next()});
- btn('בדוק חיבור לערוץ',async()=>{try{count=(await jsonp()).count;$('err').textContent='';render();alert('מחובר! '+count+' עוקבים')}catch(e){alert(e.message)}});
- btn('העתק קישור לייב ל-OBS',()=>{const l=liveLink();if(l)navigator.clipboard.writeText(l).then(()=>alert('הועתק. הדבק ב-OBS במקור Browser'),()=>prompt('העתק:',l))});
- btn('פתח מצב לייב',()=>{const l=liveLink();if(l)open(l)});
+ btn('בדוק התראה',()=>{queue.push({name:'USER'});next();api('/api/test','POST').catch(show)});
+ const link=location.origin+'/?o='+me.overlay;
+ btn('העתק קישור ל-OBS',()=>navigator.clipboard.writeText(link).then(()=>alert('הועתק'),()=>prompt('העתק:',link)));
+ btn('פתח מצב לייב',()=>open(link));
+ btn('התנתק ומחק את החשבון שלי',async()=>{if(confirm('למחוק את כל הנתונים?')){await api('/api/me','DELETE');location.reload()}});
+ if(me.admin)btn('ניהול משתמשים',()=>admin());
+}
+async function admin(body){
+ const users=await api('/api/admin',body?'POST':'GET',body);
+ $('users')?.remove();
+ const box=document.createElement('div');box.id='users';$('panel').append(box);
+ for(const u of users){const b=document.createElement('button');
+  b.textContent=u.name+(u.blocked?' (חסום, לחץ לשחרור)':' (לחץ לחסימה)');
+  b.onclick=()=>admin(JSON.stringify({id:u.id,blocked:!u.blocked}));box.append(b)}
 }
 function set(k,v){
- cfg[k]=v;render();
- try{localStorage.setItem('subcfg',JSON.stringify(cfg))}catch(e){$('err').textContent='הקבצים גדולים מדי לשמירה בדפדפן'}
+ cfg[k]=v;render();clearTimeout(timer);
+ timer=setTimeout(()=>api('/api/me','PUT',JSON.stringify(cfg)).catch(show),800);
 }
 function fit(){$('stage').style.transform='scale('+$('wrap').clientWidth/1920+')'}
 if(BAKED){document.documentElement.className='overlay';poll()}
-else{build();
- (async()=>{for(const k of ['av1','av2'])if(cfg[k].length>15000)set(k,await shrink(cfg[k]));
-  if(cfg.url&&cfg.key)try{count=(await jsonp()).count;render()}catch(e){$('err').textContent=e.message}})();
+else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();render()}).catch(e=>{
+ landing(e.message=='לא מחובר'?'':e.message);
+});
+function landing(error){
+ document.documentElement.className='landing';
+ const hero=document.createElement('header');
+ hero.innerHTML='<h1>כל עוקב חדש<br>חוגג איתך בשידור</h1><p>התראות סאבים ומד מטרה ל-OBS, בצבעים ובתמונות שלך.</p><a class="go" href="/login">התחבר עם Google</a>';
+ document.body.prepend(hero);
+ $('panel').innerHTML='<ol><li>מתחברים עם חשבון היוטיוב</li><li>מעצבים צבעים, תמונות וגדלים</li><li>מדביקים קישור אחד ב-OBS</li></ol><p>האתר קורא את שם הערוץ, מספר העוקבים ושמות העוקבים הציבוריים. מנהל האתר רואה את שם הערוץ שלך ויכול לחסום. אפשר למחוק את החשבון בכל רגע.</p>';
+ $('panel').append(error);
+ const face="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="38" r="18" fill="white"/><path d="M16 92c4-44 64-44 68 0z" fill="white"/></svg>');
+ Object.assign(cfg,{av1:face,av2:face,as:170,gs:140,ax:50,ay:18,gx:50,gy:88,dur:4,gtitle:'✨ מטרת עוקבים'});
+ count=32600;fit();render();
+ const names=['נועה','איתי','מאיה'];let i=0;
+ const demo=()=>{queue.push({name:names[i++%3]});next()};
+ demo();setInterval(demo,4800);
 }
 addEventListener('resize',fit);
 fit();render();document.fonts.ready.then(render);
