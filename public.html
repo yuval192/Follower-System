@@ -20,7 +20,7 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 .av{border-radius:50%;object-fit:cover;background:linear-gradient(90deg,var(--c2),var(--c1));border:5px solid var(--c1);flex:none}
 #alert{opacity:0}
 #alert .card{direction:ltr;height:124px;box-sizing:border-box;border-radius:62px 28px 28px 62px;line-height:1.15;padding:0 36px 0 14px;min-width:620px;white-space:nowrap}
-#alert .av{position:relative;box-sizing:border-box;width:150px;height:150px;margin-block:-17px;margin-left:-31px}
+#alert .av{box-sizing:border-box;width:100px;height:100px;margin-left:-6px}
 #alert .txt{flex:1;text-align:center;direction:rtl;font-size:48px;font-weight:800}
 #title{color:var(--tc)}
 #goal .card{padding:16px 24px;width:520px}
@@ -154,15 +154,6 @@ function build(){
  btn('העתק קישור ל-OBS',()=>navigator.clipboard.writeText(link).then(()=>alert('הועתק'),()=>prompt('העתק:',link)));
  btn('פתח מצב לייב',()=>open(link));
  btn('התנתק ומחק את החשבון שלי',async()=>{if(confirm('למחוק את כל הנתונים?')){await api('/api/me','DELETE');location.reload()}});
- if(me.admin)btn('ניהול משתמשים',()=>admin());
-}
-async function admin(body){
- const users=await api('/api/admin',body?'POST':'GET',body);
- $('users')?.remove();
- const box=document.createElement('div');box.id='users';$('panel').append(box);
- for(const u of users){const b=document.createElement('button');
-  b.textContent=u.name+(u.blocked?' (חסום, לחץ לשחרור)':' (לחץ לחסימה)');
-  b.onclick=()=>admin(JSON.stringify({id:u.id,blocked:!u.blocked}));box.append(b)}
 }
 function set(k,v){
  cfg[k]=v;render();clearTimeout(timer);
@@ -178,7 +169,7 @@ function landing(error){
  const hero=document.createElement('header');
  hero.innerHTML='<h1>כל עוקב חדש<br>חוגג איתך בשידור</h1><p>התראות סאבים ומד מטרה ל-OBS, בצבעים ובתמונות שלך.</p><a class="go" href="/login">התחבר עם Google</a>';
  document.body.prepend(hero);
- $('panel').innerHTML='<ol><li>מתחברים עם חשבון היוטיוב</li><li>מעצבים צבעים, תמונות וגדלים</li><li>מדביקים קישור אחד ב-OBS</li></ol><p>האתר קורא את שם הערוץ, מספר העוקבים ושמות העוקבים הציבוריים. מנהל האתר רואה את שם הערוץ שלך ויכול לחסום. אפשר למחוק את החשבון בכל רגע.</p>';
+ $('panel').innerHTML='<ol><li>מתחברים עם חשבון היוטיוב</li><li>מעצבים צבעים, תמונות וגדלים</li><li>מדביקים קישור אחד ב-OBS</li></ol><p>האתר קורא את שם הערוץ, מספר העוקבים ושמות העוקבים הציבוריים. אפשר למחוק את החשבון בכל רגע.</p>';
  $('panel').append(error);
  const face="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="38" r="18" fill="white"/><path d="M16 92c4-44 64-44 68 0z" fill="white"/></svg>');
  Object.assign(cfg,{av1:face,av2:face,as:170,gs:140,ax:50,ay:18,gx:50,gy:88,dur:4,gtitle:'✨ מטרת עוקבים'});
