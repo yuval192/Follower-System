@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>התראות סאבים ל-OBS</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Rubik,Arial,sans-serif;background:#15171f;color:#eee}
+#panel{padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+input,button{font:inherit;padding:6px}
+#wrap{position:sticky;top:0;z-index:2;overflow:hidden;background:#4a4d57;width:min(100%,960px);margin:auto;aspect-ratio:16/9;direction:ltr}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+.box{position:absolute;direction:rtl;color:#fff;text-shadow:0 2px 6px #000a}
+.card{display:flex;align-items:center;gap:24px;border:4px solid transparent;border-radius:28px;
+ background:linear-gradient(var(--bg),var(--bg)) padding-box,linear-gradient(90deg,var(--c1),var(--c2)) border-box}
+.av{border-radius:50%;object-fit:cover;background:linear-gradient(90deg,var(--c2),var(--c1));border:5px solid var(--c1);flex:none}
+#alert{opacity:0}
+#alert .card{direction:ltr;padding:14px 36px 14px 14px;min-width:620px;white-space:nowrap}
+#alert .av{width:150px;height:150px;margin-block:-30px;margin-left:-50px}
+#alert .txt{flex:1;text-align:center;direction:rtl;font-size:48px;font-weight:800}
+#title{color:var(--tc)}
+#goal .card{padding:16px 24px;width:520px}
+#goal .av{width:110px;height:110px}
+#bar{height:18px;border-radius:9px;background:#fff3;overflow:hidden;margin-top:8px}
+#fill{height:100%;width:0;background:linear-gradient(270deg,var(--c1),var(--c2));transition:width 1s}
+.overlay{background:transparent}.overlay #panel{display:none}
+.overlay #wrap{position:static;width:1920px;margin:0;background:none}
+#err{position:absolute;left:10px;bottom:0;font-size:20px;color:#f88}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+ <div class="box" id="alert"><div class="card"><img class="av" id="av1"><div class="txt"><div id="title"></div><div id="line"></div></div></div></div>
+ <div class="box" id="goal"><div class="card"><img class="av" id="av2"><div style="flex:1"><div id="gtitle" style="font-size:28px"></div><div style="font-size:40px;font-weight:800" id="nums"></div><div id="bar"><div id="fill"></div></div></div></div></div>
+ <div id="err"></div>
+</div></div>
+<div id="panel"></div>
+<script>
+const SOURCE='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const BAKED=/*CFG*/null/*END*/;
+const FIELDS=[
+ ['url','כתובת ה-Web App (מסתיימת ב-exec)','text',''],
+ ['key','הסיסמה מקובץ Code.gs','password',''],
+ ['goal','יעד עוקבים','number',100000],
+ ['gtitle','כותרת המד','text','✨ מטרת עוקבים · 2028'],
+ ['title','כותרת ההתראה','text','✨ תודה על הסאב! ✨'],
+ ['line','שורה שנייה (USER = שם העוקב)','text','🎉 USER · נרשם לערוץ!'],
+ ['c1','צבע ראשון','color','#35d6f5'],['c2','צבע שני','color','#ff4d6d'],
+ ['bg','צבע רקע','color','#33302f'],['tc','צבע הכותרת','color','#ffe9a8'],
+ ['av1','תמונה להתראה (ריק = תמונת העוקב)','file',''],
+ ['av2','תמונה למד','file',''],
+ ['as','גודל התראה %','range',100,40,200],['ax','התראה: מיקום אופקי','range',50,0,100],['ay','התראה: מיקום אנכי','range',10,0,100],
+ ['gs','גודל מד %','range',100,40,200],['gx','מד: מיקום אופקי','range',2,0,100],['gy','מד: מיקום אנכי','range',96,0,100],
+ ['dur','משך התראה (שניות)','number',6],
+ ['sound','קובץ סאונד (ריק = צלצול מובנה)','file',''],['vol','עוצמה','range',70,0,100]
+];
+const $=id=>document.getElementById(id);
+const cfg=Object.fromEntries(FIELDS.map(f=>[f[0],f[3]]));
+try{Object.assign(cfg,BAKED||JSON.parse(localStorage.getItem('subcfg')))}catch(e){}
+const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+let count=0,queue=[],busy=false;
+
+function place(el,x,y,s){
+ const k=s/100;el.style.scale=k;el.style.transformOrigin='0 0';
+ el.style.left=(1920-el.offsetWidth*k)*x/100+'px';
+ el.style.top=(1080-el.offsetHeight*k)*y/100+'px';
+}
+function fmt(n){return n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1e4?+(n/1e3).toFixed(1)+'K':n.toLocaleString()}
+function render(){
+ for(const k of ['c1','c2','bg','tc'])$('stage').style.setProperty('--'+k,k=='bg'?cfg[k]+'dd':cfg[k]);
+ $('title').textContent=cfg.title;$('gtitle').textContent=cfg.gtitle;
+ if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
+ $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
+ const pct=Math.min(100,count/cfg.goal*100||0);
+ $('nums').textContent=fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(1)+'%)';
+ $('fill').style.width=pct+'%';
+ place($('alert'),cfg.ax,cfg.ay,cfg.as);place($('goal'),cfg.gx,cfg.gy,cfg.gs);
+}
+function sound(){
+ const v=cfg.vol/100;
+ if(cfg.sound){const a=new Audio(cfg.sound);a.volume=v;a.play().catch(()=>{});return}
+ const ac=new AudioContext();
+ [660,880,1320].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.12;
+  o.frequency.value=f;g.gain.setValueAtTime(v*.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.6)});
+ setTimeout(()=>ac.close(),1500);
+}
+async function next(){
+ if(busy||!queue.length)return;
+ busy=true;
+ const s=queue.shift(),el=$('alert');
+ $('line').textContent=cfg.line.replace('USER',()=>s.name);
+ $('av1').src=cfg.av1||s.img||cfg.av2||BLANK;
+ place(el,cfg.ax,cfg.ay,cfg.as);sound();
+ const d=Math.max(2,cfg.dur)*1000,k=cfg.as/100;
+ el.style.transformOrigin='50% 50%';
+ el.style.left=(1920-el.offsetWidth)*cfg.ax/100+(el.offsetWidth*(k-1))*(.5-cfg.ax/100)+'px';
+ el.style.top=(1080-el.offsetHeight)*cfg.ay/100+(el.offsetHeight*(k-1))*(.5-cfg.ay/100)+'px';
+ await el.animate([
+  {opacity:0,transform:'scale(.05)'},
+  {opacity:1,transform:'scale(1.08)',offset:500/d},
+  {opacity:1,transform:'scale(1)',offset:700/d},
+  {opacity:1,transform:'scale(1)',offset:1-800/d},
+  {opacity:0,transform:'scale(1)'}],d).finished;
+ setTimeout(()=>{busy=false;next()},300);
+}
+let last=null;
+try{const v=localStorage.getItem('ytseq');if(v!==null)last=+v}catch(e){}
+function jsonp(){
+ return new Promise((ok,bad)=>{
+  const cb='cb'+Date.now(),s=document.createElement('script');
+  const done=()=>{delete window[cb];s.remove();clearTimeout(t)};
+  const t=setTimeout(()=>{done();bad(Error('אין תשובה מהשרת'))},20000);
+  window[cb]=d=>{done();d.error?bad(Error(d.error)):ok(d)};
+  s.onerror=()=>{done();bad(Error('החיבור נכשל, בדוק את הכתובת'))};
+  s.src=cfg.url+'?key='+encodeURIComponent(cfg.key)+'&callback='+cb;
+  document.body.append(s);
+ });
+}
+async function poll(){
+ try{
+  const d=await jsonp();
+  count=d.count;
+  if(last===null||d.seq<last)last=d.seq;
+  queue.push(...d.events.filter(e=>e.n>last));
+  last=d.seq;
+  try{localStorage.setItem('ytseq',last)}catch(e){}
+  $('err').textContent='';render();next();
+ }catch(e){$('err').textContent=e.message}
+ setTimeout(poll,20000);
+}
+function build(){
+ for(const [k,name,type,,min,max] of FIELDS){
+  const l=document.createElement('label'),i=document.createElement('input');
+  i.type=type;l.append(name,i);$('panel').append(l);
+  if(type=='range'){i.min=min;i.max=max}
+  if(type=='file'){
+   i.accept=k=='sound'?'audio/*':'image/*';
+   const x=document.createElement('button');x.textContent='הסר קובץ';l.append(x);
+   x.onclick=e=>{e.preventDefault();i.value='';set(k,'')};
+   i.onchange=()=>{const r=new FileReader();r.onload=()=>set(k,r.result);r.readAsDataURL(i.files[0])};
+  }else{i.value=cfg[k];i.oninput=()=>set(k,i.value)}
+ }
+ const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;$('panel').append(b)};
+ btn('בדוק התראה',()=>{queue.push({name:'USER'});next()});
+ btn('בדוק חיבור לערוץ',async()=>{try{count=(await jsonp()).count;$('err').textContent='';render();alert('מחובר! '+count+' עוקבים')}catch(e){alert(e.message)}});
+ btn('הורד קובץ ל-OBS',()=>{
+  if(!cfg.url||!cfg.key)return alert('קודם מלא כתובת וסיסמה');
+  const json=JSON.stringify(cfg).replace(/</g,'\\u003c');
+  const html=SOURCE.replace(/\/\*CFG\*\/null\/\*END\*\//,()=>json);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+  a.download='obs-overlay.html';a.click();
+ });
+}
+function set(k,v){
+ cfg[k]=v;render();
+ try{localStorage.setItem('subcfg',JSON.stringify(cfg))}catch(e){$('err').textContent='הקבצים גדולים מדי לשמירה בדפדפן'}
+}
+function fit(){$('stage').style.transform=BAKED?'none':'scale('+$('wrap').clientWidth/1920+')'}
+if(BAKED){document.body.className=document.documentElement.className='overlay';$('wrap').style.height='1080px';poll()}
+else{build();addEventListener('resize',fit)}
+fit();render();document.fonts.ready.then(render);
+</script>
+</body>
+</html>
