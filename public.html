@@ -73,6 +73,8 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 .app #va{max-width:640px;margin-inline:auto}.app #vg{max-width:420px;margin-inline:auto}
 .app #va{max-width:880px}.app #vg{max-width:540px}
 .app nav label{flex-direction:row;align-items:center;gap:8px;width:100%}.app nav input{width:20px;height:20px}
+#fill{transition:none;background-image:linear-gradient(110deg,transparent 30%,#fff8 50%,transparent 70%),linear-gradient(270deg,var(--c1),var(--c2));background-size:200% 100%,100% 100%;animation:shine 2.5s linear infinite}
+@keyframes shine{from{background-position:200% 0,0 0}to{background-position:-200% 0,0 0}}
 </style>
 </head>
 <body>
@@ -105,14 +107,30 @@ const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABA
 let count=0,queue=[],busy=false;
 
 function fmt(n){return n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1e4?+(n/1e3).toFixed(1)+'K':n.toLocaleString()}
+let shown=0,target=0,raf=0;
+function paintMeter(v){
+ const pct=Math.min(100,v/cfg.goal*100||0);
+ $('nums').textContent='\u200e'+fmt(Math.round(v))+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(pct<1?3:1)+'%)';
+ $('fill').style.width=pct+'%';$('fill').style.minWidth=v>0?'18px':'0';
+}
+function moveMeter(){
+ if(count===target){paintMeter(shown);return}
+ const from=shown,to=count,start=performance.now();
+ if(to>from)$('goal').firstElementChild.animate([{transform:'scale(1)'},{transform:'scale(1.05)',filter:'brightness(1.25)'},{transform:'scale(1)'}],{duration:900,easing:'ease-in-out'});
+ target=to;cancelAnimationFrame(raf);
+ const step=now=>{
+  const p=Math.max(0,Math.min(1,(now-start)/2500));
+  shown=from+(to-from)*(1-Math.pow(1-p,3));paintMeter(shown);
+  if(p<1)raf=requestAnimationFrame(step);
+ };
+ raf=requestAnimationFrame(step);
+}
 function render(){
  for(const k of ['c1','c2','bg','tc'])$('wrap').style.setProperty('--'+k,k=='bg'?cfg[k]+'dd':cfg[k]);
  $('title').textContent=cfg.title;$('gtitle').textContent=cfg.gtitle;
  if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
  $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
- const pct=Math.min(100,count/cfg.goal*100||0);
- $('nums').textContent='\u200e'+fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(pct<1?3:1)+'%)';
- $('fill').style.width=pct+'%';$('fill').style.minWidth=count>0?'18px':'0';
+ moveMeter();
 }
 let muted=false;try{muted=localStorage.getItem('muted')=='1'}catch(e){}
 function sound(){
@@ -196,7 +214,7 @@ function build(){
  const m=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=muted;
  m.append(c,'השתק התראות באתר (לא ב-OBS)');bar.append(m);
  c.onchange=()=>{muted=c.checked;try{localStorage.setItem('muted',muted?'1':'0')}catch(e){}};
- btn('הדגמת המד',()=>{const real=count,start=Date.now();const t=setInterval(()=>{const p=(Date.now()-start)/4000;count=p<1?Math.round(cfg.goal*p):real;render();if(p>=1)clearInterval(t)},100)});
+ btn('הדגמת המד',()=>{const real=count;count=+cfg.goal;render();setTimeout(()=>{count=real;render()},4000)});
  $('panel').insertAdjacentHTML('beforeend','<p><a href="/privacy" style="color:#7ce7fb">מדיניות פרטיות</a> · <a href="/terms" style="color:#7ce7fb">תנאי שירות</a></p>');
  btn('התנתק ומחק את החשבון שלי',async()=>{if(confirm('למחוק את כל הנתונים?')){await api('/api/me','DELETE');location.reload()}});
 }
