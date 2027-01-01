@@ -52,22 +52,35 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 .app button{border:0;border-radius:99px;background:#ffffff22;color:#fff;cursor:pointer;padding:8px 16px}
 .app button:hover{filter:brightness(1.3)}.app :focus-visible{outline:3px solid #ffe9a8}
 .app nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.app nav button:nth-child(-n+2){background:linear-gradient(90deg,#ff8fa3,#ffe9a8,#7ce7fb);color:#171233;font-weight:800}
+.app nav button:nth-child(-n+3){background:linear-gradient(90deg,#ff8fa3,#ffe9a8,#7ce7fb);color:#171233;font-weight:800}
 @media(min-width:1000px){.app body{flex-direction:row}
 .app #panel{flex:none;width:440px;height:100%}
 .app #wrap{order:2;flex:1;width:auto;min-width:0;margin:16px}}
+.view{position:relative;width:100%;overflow:hidden}
+.stage{position:absolute;display:flex;align-items:center;justify-content:center;transform-origin:0 0}
+#va .stage{width:1000px;height:260px}#vg .stage{width:600px;height:200px}
+.stage .box{position:static}
+#wrap#wrap{aspect-ratio:auto;overflow:auto;direction:ltr}
+.app #wrap#wrap{background:none;border:0;max-height:50vh}
+.app .view{background:linear-gradient(160deg,#3b2f73,#1d5064);border:2px solid #fff3;border-radius:18px;margin-bottom:16px}
+.app #alert{opacity:1}
+@media(min-width:1000px){.app #wrap#wrap{max-height:100%;height:auto;align-self:center}}
+.overlay #wrap#wrap{overflow:hidden}
+.overlay.w-alert #vg,.overlay.w-goal #va{display:none}
 </style>
 </head>
 <body>
-<div id="wrap"><div id="stage">
- <div class="box" id="alert"><div class="card"><img class="av" id="av1"><div class="txt"><div id="title"></div><div id="line"></div></div></div></div>
- <div class="box" id="goal"><div class="card"><img class="av" id="av2"><div style="flex:1"><div id="gtitle" style="font-size:28px"></div><div style="font-size:40px;font-weight:800" id="nums"></div><div id="bar"><div id="fill"></div></div></div></div></div>
- <div id="err"></div>
+<div id="wrap">
+<div class="view" id="va" data-w="1000" data-h="260"><div class="stage"><div class="box" id="alert"><div class="card"><img class="av" id="av1"><div class="txt"><div id="title"></div><div id="line"></div></div></div></div></div></div>
+<div class="view" id="vg" data-w="600" data-h="200"><div class="stage"><div class="box" id="goal"><div class="card"><img class="av" id="av2"><div style="flex:1"><div id="gtitle" style="font-size:28px"></div><div style="font-size:40px;font-weight:800" id="nums"></div><div id="bar"><div id="fill"></div></div></div></div></div>
 </div></div>
+ <div id="err"></div>
+</div>
 <div id="panel"></div>
 <script>
 const BAKED=new URLSearchParams(location.search).get('o');
 let me=null,timer;
+const WIDGET=new URLSearchParams(location.search).get('w')||'alert';
 const FIELDS=[
  ['goal','יעד עוקבים','number',100000],
  ['gtitle','כותרת המד','text','✨ מטרת עוקבים · 2028'],
@@ -77,8 +90,6 @@ const FIELDS=[
  ['bg','צבע רקע','color','#33302f'],['tc','צבע הכותרת','color','#ffe9a8'],
  ['av1','תמונה להתראה (ריק = תמונת העוקב)','file',''],
  ['av2','תמונה למד','file',''],
- ['as','גודל התראה %','range',100,40,200],['ax','התראה: מיקום אופקי','range',50,0,100],['ay','התראה: מיקום אנכי','range',10,0,100],
- ['gs','גודל מד %','range',100,40,200],['gx','מד: מיקום אופקי','range',2,0,100],['gy','מד: מיקום אנכי','range',96,0,100],
  ['dur','משך התראה (שניות)','number',6],
  ['sound','קישור https לקובץ סאונד (ריק = צלצול)','text',''],['vol','עוצמה','range',70,0,100]
 ];
@@ -87,21 +98,15 @@ const cfg=Object.fromEntries(FIELDS.map(f=>[f[0],f[3]]));
 const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 let count=0,queue=[],busy=false;
 
-function place(el,x,y,s){
- const k=s/100;el.style.scale=k;el.style.transformOrigin='0 0';
- el.style.left=(1920-el.offsetWidth*k)*x/100+'px';
- el.style.top=(1080-el.offsetHeight*k)*y/100+'px';
-}
 function fmt(n){return n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1e4?+(n/1e3).toFixed(1)+'K':n.toLocaleString()}
 function render(){
- for(const k of ['c1','c2','bg','tc'])$('stage').style.setProperty('--'+k,k=='bg'?cfg[k]+'dd':cfg[k]);
+ for(const k of ['c1','c2','bg','tc'])$('wrap').style.setProperty('--'+k,k=='bg'?cfg[k]+'dd':cfg[k]);
  $('title').textContent=cfg.title;$('gtitle').textContent=cfg.gtitle;
  if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
  $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
  const pct=Math.min(100,count/cfg.goal*100||0);
  $('nums').textContent=fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(1)+'%)';
  $('fill').style.width=pct+'%';
- place($('alert'),cfg.ax,cfg.ay,cfg.as);place($('goal'),cfg.gx,cfg.gy,cfg.gs);
 }
 function sound(){
  if(!me&&!BAKED)return;
@@ -119,11 +124,9 @@ async function next(){
  const s=queue.shift(),el=$('alert');
  $('line').textContent=cfg.line.replace('USER',()=>s.name);
  $('av1').src=cfg.av1||s.img||cfg.av2||BLANK;
- place(el,cfg.ax,cfg.ay,cfg.as);sound();
- const d=Math.max(2,cfg.dur)*1000,k=cfg.as/100;
+ sound();
+ const d=Math.max(2,cfg.dur)*1000;
  el.style.transformOrigin='50% 50%';
- el.style.left=(1920-el.offsetWidth)*cfg.ax/100+(el.offsetWidth*(k-1))*(.5-cfg.ax/100)+'px';
- el.style.top=(1080-el.offsetHeight)*cfg.ay/100+(el.offsetHeight*(k-1))*(.5-cfg.ay/100)+'px';
  await el.animate([
   {opacity:0,transform:'scale(.05)'},
   {opacity:1,transform:'scale(1.08)',offset:500/d},
@@ -145,12 +148,12 @@ async function poll(){
   const d=await api('/api/feed?o='+encodeURIComponent(BAKED));
   Object.assign(cfg,d.config);count=d.count;
   if(last===null||d.seq<last)last=d.seq;
-  queue.push(...d.events.filter(e=>e.n>last));
+  if(WIDGET!='goal')queue.push(...d.events.filter(e=>e.n>last));
   last=d.seq;
-  try{localStorage.setItem('ytseq',last)}catch(e){}
+  try{if(WIDGET!='goal')localStorage.setItem('ytseq',last)}catch(e){}
   $('err').textContent='';render();next();
  }catch(e){show(e)}
- setTimeout(poll,15000);
+ setTimeout(poll,6000);
 }
 async function shrink(src){
  const im=new Image();im.src=src;await im.decode();
@@ -158,7 +161,7 @@ async function shrink(src){
  c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,160,160);
  return c.toDataURL('image/webp',.8);
 }
-const GROUPS={goal:'מטרה וטקסטים',c1:'צבעים',av1:'תמונות',as:'גודל ומיקום',dur:'זמן וסאונד'};
+const GROUPS={goal:'מטרה וטקסטים',c1:'צבעים',av1:'תמונות',dur:'זמן וסאונד'};
 function build(){
  document.documentElement.className='app';
  let box;
@@ -178,18 +181,26 @@ function build(){
  const bar=document.createElement('nav');$('panel').prepend(bar);
  const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;bar.append(b)};
  btn('בדוק התראה',()=>{queue.push({name:'USER'});next();api('/api/test','POST').catch(show)});
- const link=location.origin+'/?o='+me.overlay;
- btn('העתק קישור ל-OBS',()=>navigator.clipboard.writeText(link).then(()=>alert('הועתק'),()=>prompt('העתק:',link)));
- btn('פתח מצב לייב',()=>open(link));
+ for(const [w,name,size] of [['alert','התראה','1000×260'],['goal','מד','600×200']]){
+  const link=location.origin+'/?o='+me.overlay+'&w='+w;
+  btn('העתק קישור '+name+' ל-OBS',()=>navigator.clipboard.writeText(link).then(()=>alert('הועתק. ב-OBS הגדר רוחב וגובה '+size),()=>prompt('העתק:',link)));
+ }
  btn('התנתק ומחק את החשבון שלי',async()=>{if(confirm('למחוק את כל הנתונים?')){await api('/api/me','DELETE');location.reload()}});
 }
 function set(k,v){
  cfg[k]=v;render();clearTimeout(timer);
  timer=setTimeout(()=>api('/api/me','PUT',JSON.stringify(cfg)).catch(show),800);
 }
-function fit(){$('stage').style.transform='scale('+$('wrap').clientWidth/1920+')'}
-if(BAKED){document.documentElement.className='overlay';poll()}
-else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();render()}).catch(e=>{
+function fit(){
+ for(const v of document.querySelectorAll('.view')){
+  const W=+v.dataset.w,H=+v.dataset.h,st=v.firstElementChild;
+  const k=BAKED?Math.min(innerWidth/W,innerHeight/H):v.clientWidth/W;
+  v.style.height=(BAKED?innerHeight:H*k)+'px';
+  st.style.transform='scale('+k+')';st.style.left=(v.clientWidth-W*k)/2+'px';st.style.top=(v.clientHeight-H*k)/2+'px';
+ }
+}
+if(BAKED){document.documentElement.className='overlay w-'+WIDGET;poll()}
+else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();fit();render()}).catch(e=>{
  landing(e.message=='לא מחובר'?'':e.message);
 });
 function landing(error){
