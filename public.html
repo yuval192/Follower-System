@@ -91,7 +91,7 @@ let me=null,timer;
 const WIDGET=new URLSearchParams(location.search).get('w')||'alert';
 const FIELDS=[
  ['goal','יעד עוקבים','number',100000],
- ['gtitle','כותרת המד','text','✨ מטרת עוקבים · 2028'],
+ ['gtitle','כותרת המד','text','✨ מטרת עוקבים ✨'],
  ['title','כותרת ההתראה','text','✨ תודה על הסאב! ✨'],
  ['line','שורה שנייה (USER = שם העוקב)','text','🎉 USER · נרשם לערוץ!'],
  ['c1','צבע ראשון','color','#35d6f5'],['c2','צבע שני','color','#ff4d6d'],
@@ -99,10 +99,12 @@ const FIELDS=[
  ['av1','תמונה להתראה (ריק = תמונת העוקב)','file',''],
  ['av2','תמונה למד','file',''],
  ['dur','משך התראה (שניות)','number',6],
- ['sound','קישור https לקובץ סאונד (ריק = צלצול)','text',''],['vol','עוצמה','range',70,0,100]
+ ['sound','קישור https לקובץ סאונד (לא קישור יוטיוב)','text',''],
+ ['soundfile','או העלה קובץ סאונד (עד 4 שניות)','file',''],['vol','עוצמה','range',70,0,100]
 ];
 const $=id=>document.getElementById(id);
 const cfg=Object.fromEntries(FIELDS.map(f=>[f[0],f[3]]));
+const FACE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="38" r="18" fill="white"/><path d="M16 92c4-44 64-44 68 0z" fill="white"/></svg>');
 const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 let count=0,queue=[],busy=false;
 
@@ -117,7 +119,7 @@ function paintMeter(v){
 function moveMeter(){
  if(count===target){paintMeter(shown);return}
  const from=shown,to=count,start=performance.now();
- if(to>from)$('goal').firstElementChild.animate([{transform:'scale(1)'},{transform:'scale(1.05)',filter:'brightness(1.25)'},{transform:'scale(1)'}],{duration:900,easing:'ease-in-out'});
+ if(to>from&&performance.now()>5000)$('goal').firstElementChild.animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:700,easing:'ease-in-out'});
  target=to;cancelAnimationFrame(raf);
  const step=now=>{
   const p=Math.max(0,Math.min(1,(now-start)/2500));
@@ -130,7 +132,7 @@ function render(){
  for(const k of ['c1','c2','bg','tc'])$('wrap').style.setProperty('--'+k,k=='bg'?cfg[k]+'dd':cfg[k]);
  $('title').textContent=cfg.title;$('gtitle').textContent=cfg.gtitle;
  if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
- $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
+ $('av1').src=cfg.av1||FACE;$('av2').src=cfg.av2||BLANK;
  moveMeter();
 }
 let muted=false;try{muted=localStorage.getItem('muted')=='1'}catch(e){}
@@ -138,7 +140,13 @@ function sound(){
  if(!BAKED&&muted)return;
  if(!me&&!BAKED)return;
  const v=cfg.vol/100;
- if(cfg.sound){const a=new Audio(cfg.sound);a.volume=v;a.play().catch(()=>{});return}
+ const src=cfg.soundfile||cfg.sound;
+ if(src){const a=new Audio(src);a.volume=v;
+  a.play().catch(e=>{if(e.name!='NotAllowedError'){$('err').textContent='הסאונד לא נטען. צריך קובץ שמע, לא קישור לדף';chime(v)}});
+  setTimeout(()=>a.pause(),8000);return}
+ chime(v);
+}
+function chime(v){
  const ac=new AudioContext();
  [660,880,1320].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.12;
   o.frequency.value=f;g.gain.setValueAtTime(v*.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);
@@ -150,7 +158,7 @@ async function next(){
  busy=true;
  const s=queue.shift(),el=$('alert');
  $('line').textContent=cfg.line.replace('USER',()=>s.name);
- $('av1').src=cfg.av1||s.img||cfg.av2||BLANK;
+ $('av1').src=cfg.av1||s.img||FACE;
  sound();
  const d=Math.max(2,cfg.dur)*1000;
  el.style.transformOrigin='50% 50%';
@@ -188,6 +196,17 @@ async function shrink(src){
  c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,160,160);
  return c.toDataURL('image/webp',.8);
 }
+async function clip(file){
+ const ac=new AudioContext(),b=await ac.decodeAudioData(await file.arrayBuffer());ac.close();
+ const rate=16000,off=new OfflineAudioContext(1,Math.ceil(Math.min(4,b.duration)*rate),rate),src=off.createBufferSource();
+ src.buffer=b;src.connect(off.destination);src.start();
+ const d=(await off.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+d.length*2));
+ const txt=(o,t)=>[...t].forEach((c,n)=>v.setUint8(o+n,c.charCodeAt(0)));
+ txt(0,'RIFF');v.setUint32(4,36+d.length*2,true);txt(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);txt(36,'data');v.setUint32(40,d.length*2,true);
+ d.forEach((x,n)=>v.setInt16(44+n*2,Math.max(-1,Math.min(1,x))*32767,true));
+ return new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(new Blob([v],{type:'audio/wav'}))});
+}
 const GROUPS={goal:'מטרה וטקסטים',c1:'צבעים',av1:'תמונות',dur:'זמן וסאונד'};
 function build(){
  document.documentElement.className='app';
@@ -199,10 +218,10 @@ function build(){
   box.append(l);
   if(type=='range'){i.min=min;i.max=max}
   if(type=='file'){
-   i.accept='image/*';
+   i.accept=k=='soundfile'?'audio/*':'image/*';
    const x=document.createElement('button');x.textContent='הסר קובץ';l.append(x);
    x.onclick=e=>{e.preventDefault();i.value='';set(k,'')};
-   i.onchange=async()=>{try{set(k,await shrink(URL.createObjectURL(i.files[0])))}catch(e){alert('לא הצלחתי לקרוא את התמונה, נסה PNG או JPG')}};
+   i.onchange=async()=>{if(k=='soundfile'){try{set(k,await clip(i.files[0]))}catch(e){alert('לא הצלחתי לקרוא את הקובץ, נסה MP3 או WAV')}return}try{set(k,await shrink(URL.createObjectURL(i.files[0])))}catch(e){alert('לא הצלחתי לקרוא את התמונה, נסה PNG או JPG')}};
   }else{i.value=cfg[k];i.oninput=()=>set(k,i.value)}
  }
  const bar=document.createElement('nav');$('panel').prepend(bar);
@@ -232,7 +251,13 @@ function fit(){
  }
 }
 if(BAKED){document.documentElement.className='overlay w-'+WIDGET;poll()}
-else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();fit();render();
+else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;
+ if(!d.config.c1){
+  const P=[['#35d6f5','#ff4d6d','#33302f','#ffe9a8'],['#a78bfa','#f472b6','#251d3a','#fbcfe8'],['#34d399','#22d3ee','#12302b','#bbf7d0'],['#fbbf24','#f97316','#33240f','#fef08a'],['#60a5fa','#a855f7','#1b2140','#bfdbfe'],['#f43f5e','#fb923c','#331a1c','#fed7aa'],['#a3e635','#14b8a6','#1c2b1a','#ecfccb']];
+  const [c1,c2,bg,tc]=P[Math.floor(Math.random()*P.length)];
+  Object.assign(cfg,{c1,c2,bg,tc});api('/api/me','PUT',JSON.stringify(cfg)).catch(show);
+ }
+ build();fit();render();
  setInterval(async()=>{if(document.hidden)return;try{count=(await api('/api/me')).count;render()}catch(e){show(e)}},20000)}).catch(e=>{
  landing(e.message=='לא מחובר'?'':e.message);
 });
@@ -245,9 +270,9 @@ function landing(error){
  $('panel').append(error);
  const face="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="38" r="18" fill="white"/><path d="M16 92c4-44 64-44 68 0z" fill="white"/></svg>');
  Object.assign(cfg,{av1:face,av2:face,as:170,gs:140,ax:50,ay:18,gx:50,gy:88,dur:4,gtitle:'✨ מטרת עוקבים'});
- count=32600;fit();render();
+ fit();
  const names=['נועה','איתי','מאיה'];let i=0;
- const demo=()=>{queue.push({name:names[i++%3]});next()};
+ const demo=()=>{count=1000+Math.floor(Math.random()*98000);render();queue.push({name:names[i++%3]});next()};
  demo();setInterval(demo,4800);
 }
 addEventListener('resize',fit);
