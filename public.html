@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22512%22%20height%3D%22512%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%2335d6f5%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff4d6d%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2228%22%20fill%3D%22url%28%23g%29%22/%3E%3Cg%20fill%3D%22%23fff%22%3E%3Cpath%20d%3D%22M60%2024c-17%200-25%2013-25%2028%200%2016-5%2023-10%2028v5h70v-5c-5-5-10-12-10-28%200-15-8-28-25-28z%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20d%3D%22M50%2090a10%2010%200%200%200%2020%200z%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2288%22%20cy%3D%2234%22%20r%3D%2219%22%20fill%3D%22%23171233%22/%3E%3Cpath%20d%3D%22M88%2024v20M78%2034h20%22%20stroke%3D%22%23ffe9a8%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
 <title>התראות סאבים ל-OBS</title>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -70,6 +71,8 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 .view{box-sizing:border-box}
 #nums{unicode-bidi:isolate}
 .app #va{max-width:640px;margin-inline:auto}.app #vg{max-width:420px;margin-inline:auto}
+.app #va{max-width:880px}.app #vg{max-width:540px}
+.app nav label{flex-direction:row;align-items:center;gap:8px;width:100%}.app nav input{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -108,10 +111,12 @@ function render(){
  if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
  $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
  const pct=Math.min(100,count/cfg.goal*100||0);
- $('nums').textContent='\u200e'+fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(1)+'%)';
- $('fill').style.width=pct+'%';
+ $('nums').textContent='\u200e'+fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(pct<1?3:1)+'%)';
+ $('fill').style.width=pct+'%';$('fill').style.minWidth=count>0?'18px':'0';
 }
+let muted=false;try{muted=localStorage.getItem('muted')=='1'}catch(e){}
 function sound(){
+ if(!BAKED&&muted)return;
  if(!me&&!BAKED)return;
  const v=cfg.vol/100;
  if(cfg.sound){const a=new Audio(cfg.sound);a.volume=v;a.play().catch(()=>{});return}
@@ -188,6 +193,11 @@ function build(){
   const link=location.origin+'/?o='+me.overlay+'&w='+w;
   btn('העתק קישור '+name+' ל-OBS',()=>navigator.clipboard.writeText(link).then(()=>alert('הועתק. ב-OBS הגדר רוחב וגובה '+size),()=>prompt('העתק:',link)));
  }
+ const m=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=muted;
+ m.append(c,'השתק התראות באתר (לא ב-OBS)');bar.append(m);
+ c.onchange=()=>{muted=c.checked;try{localStorage.setItem('muted',muted?'1':'0')}catch(e){}};
+ btn('הדגמת המד',()=>{const real=count,start=Date.now();const t=setInterval(()=>{const p=(Date.now()-start)/4000;count=p<1?Math.round(cfg.goal*p):real;render();if(p>=1)clearInterval(t)},100)});
+ $('panel').insertAdjacentHTML('beforeend','<p><a href="/privacy" style="color:#7ce7fb">מדיניות פרטיות</a> · <a href="/terms" style="color:#7ce7fb">תנאי שירות</a></p>');
  btn('התנתק ומחק את החשבון שלי',async()=>{if(confirm('למחוק את כל הנתונים?')){await api('/api/me','DELETE');location.reload()}});
 }
 function set(k,v){
@@ -210,9 +220,9 @@ else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;buil
 function landing(error){
  document.documentElement.className='landing';
  const hero=document.createElement('header');
- hero.innerHTML='<h1>כל עוקב חדש<br>חוגג איתך בשידור</h1><p>התראות סאבים ומד מטרה ל-OBS, בצבעים ובתמונות שלך.</p><a class="go" href="/login">התחבר עם Google</a>';
+ hero.innerHTML='<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22512%22%20height%3D%22512%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%2335d6f5%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff4d6d%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2228%22%20fill%3D%22url%28%23g%29%22/%3E%3Cg%20fill%3D%22%23fff%22%3E%3Cpath%20d%3D%22M60%2024c-17%200-25%2013-25%2028%200%2016-5%2023-10%2028v5h70v-5c-5-5-10-12-10-28%200-15-8-28-25-28z%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2223%22%20r%3D%226%22/%3E%3Cpath%20d%3D%22M50%2090a10%2010%200%200%200%2020%200z%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2288%22%20cy%3D%2234%22%20r%3D%2219%22%20fill%3D%22%23171233%22/%3E%3Cpath%20d%3D%22M88%2024v20M78%2034h20%22%20stroke%3D%22%23ffe9a8%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E" width="110" height="110" alt="לוגו" style="margin-top:32px"><h1>כל עוקב חדש<br>חוגג איתך בשידור</h1><p>התראות סאבים ומד מטרה ל-OBS, בצבעים ובתמונות שלך.</p><a class="go" href="/login">התחבר עם Google</a>';
  document.body.prepend(hero);
- $('panel').innerHTML='<ol><li>מתחברים עם חשבון היוטיוב</li><li>מעצבים צבעים, תמונות וגדלים</li><li>מדביקים קישור אחד ב-OBS</li></ol><p>האתר קורא את שם הערוץ, מספר העוקבים ושמות העוקבים הציבוריים. אפשר למחוק את החשבון בכל רגע.</p>';
+ $('panel').innerHTML='<ol><li>מתחברים עם חשבון היוטיוב</li><li>מעצבים צבעים, תמונות וגדלים</li><li>מדביקים קישור אחד ב-OBS</li></ol><p>האתר קורא את שם הערוץ, מספר העוקבים ושמות העוקבים הציבוריים. אפשר למחוק את החשבון בכל רגע.</p><p><a href="/privacy" style="color:#7ce7fb">מדיניות פרטיות</a> · <a href="/terms" style="color:#7ce7fb">תנאי שירות</a></p>';
  $('panel').append(error);
  const face="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="38" r="18" fill="white"/><path d="M16 92c4-44 64-44 68 0z" fill="white"/></svg>');
  Object.assign(cfg,{av1:face,av2:face,as:170,gs:140,ax:50,ay:18,gx:50,gy:88,dur:4,gtitle:'✨ מטרת עוקבים'});
