@@ -67,12 +67,15 @@ html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
 @media(min-width:1000px){.app #wrap#wrap{max-height:100%;height:auto;align-self:center}}
 .overlay #wrap#wrap{overflow:hidden}
 .overlay.w-alert #vg,.overlay.w-goal #va{display:none}
+.view{box-sizing:border-box}
+#nums{unicode-bidi:isolate}
+.app #va{max-width:640px;margin-inline:auto}.app #vg{max-width:420px;margin-inline:auto}
 </style>
 </head>
 <body>
 <div id="wrap">
 <div class="view" id="va" data-w="1000" data-h="260"><div class="stage"><div class="box" id="alert"><div class="card"><img class="av" id="av1"><div class="txt"><div id="title"></div><div id="line"></div></div></div></div></div></div>
-<div class="view" id="vg" data-w="600" data-h="200"><div class="stage"><div class="box" id="goal"><div class="card"><img class="av" id="av2"><div style="flex:1"><div id="gtitle" style="font-size:28px"></div><div style="font-size:40px;font-weight:800" id="nums"></div><div id="bar"><div id="fill"></div></div></div></div></div>
+<div class="view" id="vg" data-w="600" data-h="200"><div class="stage"><div class="box" id="goal"><div class="card"><img class="av" id="av2"><div style="flex:1"><div id="gtitle" style="font-size:28px"></div><div style="font-size:40px;font-weight:800" id="nums" dir="ltr"></div><div id="bar"><div id="fill"></div></div></div></div></div>
 </div></div>
  <div id="err"></div>
 </div>
@@ -105,7 +108,7 @@ function render(){
  if(!busy)$('line').textContent=cfg.line.replace('USER',()=>'USER');
  $('av1').src=cfg.av1||cfg.av2||BLANK;$('av2').src=cfg.av2||BLANK;
  const pct=Math.min(100,count/cfg.goal*100||0);
- $('nums').textContent=fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(1)+'%)';
+ $('nums').textContent='\u200e'+fmt(count)+' / '+fmt(+cfg.goal)+'  ('+pct.toFixed(1)+'%)';
  $('fill').style.width=pct+'%';
 }
 function sound(){
@@ -200,7 +203,8 @@ function fit(){
  }
 }
 if(BAKED){document.documentElement.className='overlay w-'+WIDGET;poll()}
-else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();fit();render()}).catch(e=>{
+else api('/api/me').then(d=>{me=d;Object.assign(cfg,d.config);count=d.count;build();fit();render();
+ setInterval(async()=>{if(document.hidden)return;try{count=(await api('/api/me')).count;render()}catch(e){show(e)}},20000)}).catch(e=>{
  landing(e.message=='לא מחובר'?'':e.message);
 });
 function landing(error){
